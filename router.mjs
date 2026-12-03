@@ -44,10 +44,19 @@ const models = Object.entries(queues).map(([queue, { examples }]) => {
 });
 const vocabulary = new Set(models.flatMap(model => [...model.counts.keys()]));
 
+const deniedFailure = /\b(?:(?:do(?:es)?|did) not|(?:do(?:es)?|did)n['’]t|never|no longer)\s+(?:crash(?:es|ed)?|freez(?:e[sd]?|ing)|fail(?:s|ed)?|(?:throw|report|raise)\s+(?:an?\s+)?(?:(?:syntax|type|runtime|compiler)\s+)?(?:error|exception))\b|\b(?:is|was|are|were) not missing\b/;
+
+// A fresh subject and predicate can start an independent symptom after "and".
+const coordinatedClause = /\band\s+(?=(?:it|(?:the|my|our|this|that)\s+[a-z]+(?:\s+[a-z]+){0,2})\s+(?:is|are|has|have|crashes|freezes|fails|reports)\b)/;
+
 export function suggest(text) {
-  // Explicit denials are not evidence for that symptom. Retain ordinary
-  // failure descriptions such as "command not found".
-  const positiveClauses = text.toLowerCase().split(/[.!?;]|\b(?:but|however|instead)\b/)
+  // Exclude context words from a clause that explicitly denies a failure.
+  // Keep descriptions of missing functionality, such as "does not save".
+  const positiveClauses = text.toLowerCase()
+    .replace(/^\s*no,\s*/, '')
+    .split(/[.!?;\n]|\b(?:but|however|instead)\b/)
+    .flatMap(clause => clause.split(coordinatedClause))
+    .filter(clause => !deniedFailure.test(clause))
     .map(clause => clause.split(/\b(?:no|without|not an?|not the)\b/, 1)[0]);
   const words = [...new Set(positiveClauses.flatMap(meaningful))].filter(word => vocabulary.has(word));
   if (words.length < 2) return null;

@@ -1,24 +1,42 @@
 # Bug Report Router
 
-A local prototype for first-time open-source contributors. It suggests a starting checklist from a short English issue description and lets the user override the suggestion.
+When a bug report mentions both a crash and a broken tutorial link, which issue should a maintainer investigate first? Bug Report Router helps a first-time contributor choose one symptom and gather the details a maintainer needs. It offers checklists for Setup, Build, Runtime and Documentation. Report text stays in the browser.
 
-Run `python3 -m http.server 8878 --bind 127.0.0.1` from this directory, then open http://127.0.0.1:8878/. There are no runtime packages, remote model calls, or accounts.
+## Try the opening report
 
-The browser trains a small multinomial Naive Bayes classifier from the original synthetic examples in `router.mjs`. Only known terms contribute to a suggestion. When fewer than two distinct known terms match or the top two scores are close, the model abstains. The UI shows terms that contributed in favor of the suggested queue. It does not estimate calibrated probability. The model ignores terms after a few explicit denial patterns within a clause. Other negation patterns and unfamiliar project vocabulary can still confuse it. Run `node --test evaluation/negation.test.mjs` for the targeted regression cases.
+1. Open the [live app](https://estona815.github.io/bug-report-router/) and select **Suggest a checklist**. The starter report reads “The app crashes and the tutorial link is broken. These are separate problems.” The app asks for one concrete symptom and leaves the checklist empty.
+2. Replace the report with `The app crashes after launch.` and select **Suggest a checklist** again. The app suggests **Runtime** and shows the words “crashes,” “app” and “launch.” The checklist asks what you did, what happened, and what you expected.
+3. To work on the broken link first, select **Documentation** in the checklist menu. The app marks this as your choice and asks for the page, the confusing line, and a suggested clarification. You can also choose a checklist directly after the first step.
 
-OpenAI Codex assisted the concept, implementation, and local checks. The examples use synthetic reports and no third-party dataset. The app does not create issues, execute commands, persist descriptions, or transmit them.
+## How the route is chosen
 
-## Replay the demo
+The browser builds a multinomial Naive Bayes classifier from 24 original synthetic English reports, six per queue. It scores each distinct recognized word with additive smoothing and compares the two highest scores. It asks for more detail if fewer than two known words remain or the score gap is below `ln(2)`. A suggestion includes up to three words that favored the winning queue. The score gap sets the decision threshold.
 
-Open the [live app](https://estona815.github.io/bug-report-router/) or watch the [captioned walkthrough](https://github.com/estona815/bug-report-router/releases/tag/first-ai-app-2026-demo).
+A short set of language rules filters explicit denials before scoring. With “The app never crashes after launch and the README link is broken,” the remaining words support Documentation. When all reported failures are explicitly denied, the app can ask for a concrete symptom. The sample at the top has two *affirmative* symptoms and produces a close score. Other mixed reports can give different results.
 
-1. Paste `The compiler reports a syntax error in the generated artifact.` and select **Suggest a checklist**. The app suggests **Build**, shows matching words, and displays three steps.
-2. Replace the text with `It does not work.` and ask again. The app asks for a concrete symptom and clears the previous checklist.
-3. Select **Runtime** manually. The app attributes the choice to you and displays the Runtime checklist.
-4. Try `No syntax error or linker failure.` and ask again. The app defers instead of treating the denied symptoms as a Build report.
+See the two screenshots from the running application for [denied build errors with a broken README link](demo/04-denied-build-errors-and-broken-readme.png) and a [report containing only denied failures](demo/05-denied-only.png).
 
-## Evaluation
+## Run it locally
 
-See the browser's [build suggestion](demo/01-build-suggestion.png), [request for a concrete symptom](demo/02-asks-for-symptom.png), and [manual runtime selection](demo/03-manual-override.png).
+From the repository root, start a static server with Python 3.
 
-Run `node evaluation/compare.mjs` to reproduce the comparison on 32 held-out synthetic reports. The model correctly routed 20 of 24 clear reports, deferred four, and abstained on all eight ambiguous cases. A keyword vote built from the same training set correctly routed 21 clear reports, made one wrong clear routing, and routed four ambiguous reports. The dataset is small, synthetic, and prepared by the same development process as the training examples. These results do not measure performance on real user reports.
+```sh
+python3 -m http.server 8878 --bind 127.0.0.1
+```
+
+Open [the local app](http://127.0.0.1:8878/). The app uses HTML, CSS and JavaScript modules. A modern browser can run it without an account, an API key, or a package installation.
+
+## Reproduce the comparison
+
+With Node.js 18 or newer, run both commands from the repository root.
+
+```sh
+node --test evaluation/negation.test.mjs
+node evaluation/compare.mjs
+```
+
+The second command prints the prediction for each of the 32 held-out synthetic reports in `evaluation/cases.tsv`, along with model and baseline totals. Among the 24 clear reports, the classifier routed 20 correctly and deferred four. A keyword vote derived from the same training data routed 21 correctly, misrouted one and deferred two. Among the eight ambiguous reports, the classifier deferred all eight and the keyword vote deferred four. The same development process produced both datasets. Results on real project reports, unfamiliar vocabulary and complex negation remain unmeasured.
+
+## Credits
+
+The entrant chose to open the demonstration with a report that combines two symptoms and asks the user to narrow the issue. OpenAI Codex implemented the classifier and interface, prepared the synthetic examples and tests, wrote the documentation, and ran the verification checks. The classifier and checklists run locally in JavaScript.
